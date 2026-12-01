@@ -35,7 +35,7 @@ export TABPFN_TOKEN="<chave>"   # opcional, ver abaixo
 2. Aceite também a licença do modelo baixado pela versão fixada: https://ux.priorlabs.ai/accept-license?hf_repo_id=tabpfn_3_5
 3. Copie a chave da página da conta e deixe-a em `TABPFN_TOKEN`
 
-Sem a chave, o notebook registra a tentativa e segue sem o TabPFN. Na primeira execução os pesos são baixados e ficam em cache.
+Sem a chave, o notebook registra a tentativa e segue sem o TabPFN; nesse caso a escolha final e os números da seção "Decisões da modelagem" mudam, porque foram obtidos com ele. Na primeira execução os pesos são baixados e ficam em cache.
 
 ## Estrutura
 
@@ -93,4 +93,4 @@ Sem a chave, o notebook registra a tentativa e segue sem o TabPFN. Na primeira e
 - **Alvo relativo:** os modelos preveem `carga_max / média dos 7 dias até D`. Com o alvo em MW, as árvores não passam do maior valor do treino e subestimam o nível de 2024–2025 (regime 2, crescimento da carga).
 - **Constantes sem o teste:** feriados "grandes" (queda mediana ≤ −20%) e o limiar de frio são recalculados só com 2015–2023.
 - **Experimentos:** quatro conjuntos de atributos (A: histórico + calendário; B: + feriados; C: + clima; D: + feriados + clima), com os mesmos modelos e as mesmas divisões. O TabPFN usa o treino completo, sem amostragem.
-- **Resultado:** modelo escolhido na validação: **TabPFN com o conjunto D**. No teste, MAE de 440 MW (2,65%), contra 973 MW da baseline e 574 MW da previsão de véspera do ONS. Ridge, Random Forest e LightGBM ficam entre 486 e 539 MW. A combinação de feriados e clima reduz o erro em todos os modelos.
+- **Resultado:** modelo escolhido na validação: **TabPFN com o conjunto D**. No teste, MAE de 440 MW (2,65%), contra 973 MW da baseline e 574 MW da previsão de véspera do ONS. Ridge, Random Forest e LightGBM ficam entre 489 e 539 MW. A combinação de feriados e clima reduz o erro em todos os modelos.
