@@ -23,7 +23,19 @@ python3 -m venv .venv
 
 # Análise e consultas SQL
 .venv/bin/jupyter nbconvert --execute --to notebook --inplace 03_analise.ipynb
+
+# Modelagem
+export TABPFN_TOKEN="<chave>"   # opcional, ver abaixo
+.venv/bin/jupyter nbconvert --execute --to notebook --inplace --ExecutePreprocessor.timeout=3600 04_modelagem.ipynb
 ```
+
+**TabPFN:** os pesos exigem aceite único da licença da Prior Labs.
+
+1. Crie uma conta em https://ux.priorlabs.ai e aceite a licença na aba *Licenses*.
+2. Aceite também a licença do modelo baixado pela versão fixada: https://ux.priorlabs.ai/accept-license?hf_repo_id=tabpfn_3_5
+3. Copie a chave da página da conta e deixe-a em `TABPFN_TOKEN`
+
+Sem a chave, o notebook registra a tentativa e segue sem o TabPFN. Na primeira execução os pesos são baixados e ficam em cache.
 
 ## Estrutura
 
@@ -33,6 +45,7 @@ python3 -m venv .venv
 | `download_inmet.py` | Download dos CSVs horários das estações do INMET em Curitiba, Florianópolis e Porto Alegre |
 | `02_preparacao.ipynb` | Etapa 2: limpeza, clima, feriados, agregações, validação e exportação |
 | `03_analise.ipynb` | Etapa 3: consultas SQL, análise exploratória, gráficos e testes das hipóteses |
+| `04_modelagem.ipynb` | Etapa 4: atributos, baseline, Ridge, Random Forest, LightGBM, TabPFN, tuning temporal, experimentos com as fontes e análise dos erros |
 | `dataset/` | Dados brutos, fora do Git: arquivos do ONS, `inmet/` e `clima_open_meteo/` (cache da API) |
 | `processado/` | Bases finais em Parquet |
 
@@ -45,6 +58,7 @@ python3 -m venv .venv
 | `base_semanal.parquet` | `semana_inicio` (segunda-feira, semana ISO) | 575 |
 | `base_mensal.parquet` | `mes` (1º dia) | 132 |
 | `benchmark_ons.parquet` | `data` | 1.762 (desde 05/03/2021) |
+| `previsoes_teste.parquet` | `data`, `modelo`, `conjunto` | previsões de 2024–2025 (etapa 4) |
 
 ## Fontes
 
@@ -71,3 +85,12 @@ python3 -m venv .venv
   - `carga_max` fica perto da demanda integralizada da Demanda Máxima Diária (diferença mediana de −0,2%) e cerca de 1,4% abaixo do pico instantâneo.
 - **Eventos climáticos:** `tempestade` = rajada ≥ 60 km/h ou chuva ≥ 30 mm/h (nível "Perigo" dos avisos do INMET). Os eventos vêm da estação, e não do Open-Meteo, porque a reanálise suaviza a chuva intensa: o p99 da chuva horária é cerca de 23 mm/h no INMET e 10 mm/h no Open-Meteo. Só entram valores medidos: dia sem registro da estação fica ausente (NaN/NA), sem preenchimento. A estação de Florianópolis tem lacunas grandes em 2024 (21%) e 2025 (63%), o que deixa os valores do Sul (`tempestade`, `frac_pop_tempestade`) ausentes em 261 dias de 2025.
 - **Valores da Programação Diária:** traz a geração programada por usina, e não a carga. Por isso não foi usado no benchmark.
+
+## Decisões da modelagem
+
+- **Problema:** no fim do dia D, prever `carga_max` de D+1. Histórico e clima usam só valores até D (`shift` antes de `rolling`, com teste automático de vazamento). Calendário e feriados de D+1 são conhecidos com antecedência.
+- **Divisão:** treino 2015–2020, validação 2021–2023 (tuning em 3 folds expansivos) e teste 2024–2025. O modelo final é retreinado em 2015–2023 e avaliado uma única vez no teste.
+- **Alvo relativo:** os modelos preveem `carga_max / média dos 7 dias até D`. Com o alvo em MW, as árvores não passam do maior valor do treino e subestimam o nível de 2024–2025 (regime 2, crescimento da carga).
+- **Constantes sem o teste:** feriados "grandes" (queda mediana ≤ −20%) e o limiar de frio são recalculados só com 2015–2023.
+- **Experimentos:** quatro conjuntos de atributos (A: histórico + calendário; B: + feriados; C: + clima; D: + feriados + clima), com os mesmos modelos e as mesmas divisões. O TabPFN usa o treino completo, sem amostragem.
+- **Resultado:** modelo escolhido na validação: **TabPFN com o conjunto D**. No teste, MAE de 440 MW (2,65%), contra 973 MW da baseline e 574 MW da previsão de véspera do ONS. Ridge, Random Forest e LightGBM ficam entre 486 e 539 MW. A combinação de feriados e clima reduz o erro em todos os modelos.
